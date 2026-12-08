@@ -143,9 +143,11 @@ struct WorldSplats {
 // sub-poses its exposure swept, exp(s * twist) * pose for s in (-1/2, 1/2).
 struct MotionBlurState {
     int sub_frames = 0;              // 0: the model is off
-    std::vector<float> twists;       // [N, 6]: rotation, then translation, over the exposure
-    std::vector<float> moment1, moment2;  // Adam's, moved only when the image is visited
-    std::vector<int32_t> visits;     // [N]
+    int images = 0;
+    // [N, kMotionBlurRow]: twist (rotation, then translation, over the exposure),
+    // Adam's two moments, and the visits that moved them. Saved with the model.
+    DeviceVector<float> table;
+    std::array<float, 19> row{};     // the step's image's row, on the host
 
     // The training step in flight; image < 0 when it renders plain.
     int image = -1;

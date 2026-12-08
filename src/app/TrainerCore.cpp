@@ -2097,6 +2097,7 @@ void TrainerSession::restore_checkpoint() {
     target.ppisp = st.ppisp_init;
     if (cfg.use_calib_warp)
         target.calib_warp = std::array<int, 2>{cfg.calib_warp_grid, cfg.calib_warp_parallax ? 4 : 2};
+    target.motion_blur = cfg.motion_blur && !post.any_warp;
 
     fs::path load_from = r.tar_path;
     fs::path tmp;

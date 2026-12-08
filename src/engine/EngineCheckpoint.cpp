@@ -98,6 +98,7 @@ static std::string _build_state_json(EngineState& s, int step, bool full) {
       << ", \"splat_transfer\": " << s.background.splat_transfer
       << ", \"splat_is_linear\": " << b(s.background.splat_is_linear)
       << "},\n";
+    j << "  \"motion_blur\": {\"enabled\": " << b(s.motion_blur.sub_frames > 0) << "},\n";
     j << "  \"calib_warp\": {\"enabled\": " << b(s.calib_warp.enabled);
     if (s.calib_warp.enabled)
         j << ", \"grid\": " << s.calib_warp.grid_n << ", \"D\": " << s.calib_warp.D;

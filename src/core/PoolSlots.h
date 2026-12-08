@@ -305,6 +305,8 @@ enum class SaveClass : uint8_t {
   X(EngPpispVRegParams             , "eng.ppisp.v_reg_params",            Appearance, Never) \
   /* ---- calibration warp (engine/EngineCalibWarp.cpp) ---- */ \
   X(EngCalibWarpParams             , "eng.calib_warp.params",             Appearance, Always) \
+  /* ---- motion blur (engine/EngineMotionBlur.cpp): per image twist, Adam moments, visits ---- */ \
+  X(EngMotionBlurState             , "eng.motion_blur.state",             Appearance, Always) \
   /* ---- color-shift reg ---- */ \
   X(EngColorShiftRegEma            , "eng.color_shift_reg.ema",           Appearance, Always) \
   X(EngColorShiftRegBatchSum       , "eng.color_shift_reg.batch_sum",     Appearance, Never) \

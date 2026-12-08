@@ -34,6 +34,7 @@ struct TargetLayout {
     bool    ppisp = false;
     // (grid, floats per control point) of the calibration warp's table.
     std::optional<std::array<int, 2>> calib_warp;
+    bool    motion_blur = false;   // a per-image motion blur table
 };
 
 // True when `state` (a checkpoint's state.json) disagrees with `t` in any way

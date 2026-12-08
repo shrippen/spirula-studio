@@ -1,10 +1,12 @@
 // A motion-blurred photo is the mean of its sub-poses: that mean meets the loss, and the twist behind it is learned back.
 #include "engine/Engine.h"
+#include "engine/EngineInternal.h"
 #include "engine/EngineState.h"
 
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <limits>
 #include <vector>
 
@@ -178,6 +180,29 @@ bool twist_between_poses() {
     std::printf("%s twist between poses: within %.2g of the planted one\n", ok ? "ok" : "FAIL", apart);
     return ok;
 }
+// A full checkpoint keeps the learned twists and their Adam moments: training on
+// after a resume continues exactly where the saved run would have.
+bool twists_survive_checkpoint(const std::vector<float>& photo) {
+    Twist start;
+    for (int i = 0; i < 6; i++) start[i] = 0.4f * kPlanted[i];
+    const Trained learned = train(photo, Blur::On, kSubFrames, start, 0, 2e-3f, 20);
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ss_motion_blur_ckpt";
+    std::filesystem::remove_all(dir);
+    engine_ensure_optim_state(32, 32, 32, false);
+    engine_save_checkpoint(dir.string(), true, 20);
+
+    load_scene();
+    engine_ensure_optim_state(32, 32, 32, false);
+    engine_init_motion_blur(1, kSubFrames, nullptr);
+    const int step = engine_load_checkpoint((dir / "state.tar").string());
+    Twist back{};
+    engine_copy_motion_twists(back.data());
+    std::filesystem::remove_all(dir);
+    const float apart = distance(back, learned.twist);
+    const bool ok = step == 20 && apart < 1e-7f && distance(back, start) > 1e-4f;
+    std::printf("%s checkpoint: twist back within %.2g of the saved one\n", ok ? "ok" : "FAIL", apart);
+    return ok;
+}
 }  // namespace
 
 int main() {
@@ -186,6 +211,7 @@ int main() {
     ok &= one_frame_is_plain(photo);
     ok &= mean_meets_photo(photo);
     ok &= twist_is_recovered(photo);
+    ok &= twists_survive_checkpoint(photo);
     engine_reset();
     if (const char* error = backend::last_error()) { std::fprintf(stderr, "%s\n", error); ok = false; }
     return ok ? 0 : 1;

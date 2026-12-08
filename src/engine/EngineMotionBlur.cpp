@@ -12,11 +12,16 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+#include <vector>
 
 namespace {
 
 using Pose = std::array<float, 16>;
 constexpr int kTwist = 6;
+// A table row: twist, first moment, second moment, visits.
+constexpr int kRow = 19, kMoment1 = 6, kMoment2 = 12, kVisits = 18;
+static_assert(kRow == std::tuple_size<decltype(MotionBlurState::row)>::value);
 constexpr float kBeta1 = 0.9f, kBeta2 = 0.999f, kEps = 1e-8f;
 constexpr float kProbe = 1e-3f;  // twist step of the central difference
 
@@ -62,8 +67,17 @@ void put_pose(const Pose& pose) {
                          backend::MemcpyKind::HostToDevice);
 }
 
-const float* twist_of(int image) {
-    return engine().motion_blur.twists.data() + (size_t)image * kTwist;
+// The image's row between the device table and the host.
+void read_row(int image) {
+    auto& mb = engine().motion_blur;
+    backend::memcpy_sync(mb.row.data(), mb.table.data_ptr() + (size_t)image * kRow,
+                         sizeof(mb.row), backend::MemcpyKind::DeviceToHost);
+}
+
+void write_row(int image) {
+    auto& mb = engine().motion_blur;
+    backend::memcpy_sync(mb.table.data_ptr() + (size_t)image * kRow, mb.row.data(),
+                         sizeof(mb.row), backend::MemcpyKind::HostToDevice);
 }
 
 // The camera's image index, or -1 when the step names none.
@@ -78,7 +92,7 @@ int step_image(const TorchTensorView& cam_indices) {
 // One sub-pose through projection and rasterizer, the image stages held back.
 void render_sub_pose(int k, bool skip_grad_zero) {
     auto& mb = engine().motion_blur;
-    put_pose(sub_pose(twist_of(mb.image), sub_time(k, mb.sub_frames), mb.base));
+    put_pose(sub_pose(mb.row.data(), sub_time(k, mb.sub_frames), mb.base));
     engine().fwd.skip_depth_pending = mb.skip_depth;
     engine().fwd.tile_active = mb.tile_active;
     engine().optim.skip_grad_zero = skip_grad_zero;
@@ -110,17 +124,25 @@ void engine_init_motion_blur(int n_images, int sub_frames, const float* twists) 
     auto& mb = engine().motion_blur;
     mb = MotionBlurState{};
     mb.sub_frames = sub_frames;
-    const size_t n = (size_t)n_images * kTwist;
-    mb.twists.assign(n, 0.0f);
-    if (twists != nullptr) mb.twists.assign(twists, twists + n);
-    mb.moment1.assign(n, 0.0f);
-    mb.moment2.assign(n, 0.0f);
-    mb.visits.assign((size_t)n_images, 0);
+    mb.images = n_images;
+    std::vector<float> host((size_t)n_images * kRow, 0.0f);
+    if (twists != nullptr)
+        for (int i = 0; i < n_images; i++)
+            std::copy(twists + (size_t)i * kTwist, twists + (size_t)(i + 1) * kTwist,
+                      host.begin() + (size_t)i * kRow);
+    mb.table.resize(PoolSlot::EngMotionBlurState, (int64_t)host.size());
+    backend::memcpy_sync(mb.table.data_ptr(), host.data(), host.size() * sizeof(float),
+                         backend::MemcpyKind::HostToDevice);
 }
 
 void engine_copy_motion_twists(float* out) {
-    const auto& twists = engine().motion_blur.twists;
-    std::copy(twists.begin(), twists.end(), out);
+    const auto& mb = engine().motion_blur;
+    std::vector<float> host((size_t)mb.images * kRow);
+    backend::memcpy_sync(host.data(), mb.table.data_ptr(), host.size() * sizeof(float),
+                         backend::MemcpyKind::DeviceToHost);
+    for (int i = 0; i < mb.images; i++)
+        std::copy(host.begin() + (size_t)i * kRow, host.begin() + (size_t)i * kRow + kTwist,
+                  out + (size_t)i * kTwist);
 }
 
 void engine_motion_twist_between(const float* from, const float* to, float scale, float* twist) {
@@ -161,7 +183,7 @@ bool _engine_motion_blur_forward(bool on, const std::string& primitive, int sh_d
     mb.image = -1;
     if (!on || mb.sub_frames <= 0 || engine().camera.num != 1) return false;
     const int image = step_image(cam_indices);
-    if (image < 0 || image >= (int)mb.visits.size()) return false;
+    if (image < 0 || image >= mb.images) return false;
     if (dist_type != 0 || normal)
         throw std::runtime_error("motion blur: distortion and normal terms are not supported");
     // Neither path hands back a pose gradient.
@@ -170,6 +192,7 @@ bool _engine_motion_blur_forward(bool on, const std::string& primitive, int sh_d
                                  "quantization_level 0");
 
     mb.image = image;
+    read_row(image);
     mb.primitive = primitive;
     mb.sh_degree = sh_degree;
     mb.packed = packed;
@@ -274,7 +297,7 @@ void _engine_motion_blur_take_grad(int k) {
     const float s = sub_time(k, mb.sub_frames);
     for (int i = 0; i < kTwist; i++) {
         std::array<float, kTwist> up, down;
-        std::copy(twist_of(mb.image), twist_of(mb.image) + kTwist, up.begin());
+        std::copy(mb.row.begin(), mb.row.begin() + kTwist, up.begin());
         down = up;
         up[i] += kProbe;
         down[i] -= kProbe;
@@ -295,14 +318,15 @@ void _engine_motion_blur_update(float lr) {
     mb.image = -1;
     if (image < 0 || lr <= 0.0f) return;
     // Adam whose moments move only on a visit, so a rarely seen image keeps its own.
-    const int visit = ++mb.visits[(size_t)image];
-    const float fix1 = 1 - std::pow(kBeta1, (float)visit), fix2 = 1 - std::pow(kBeta2, (float)visit);
+    auto& r = mb.row;
+    const float visit = r[kVisits] += 1.0f;
+    const float fix1 = 1 - std::pow(kBeta1, visit), fix2 = 1 - std::pow(kBeta2, visit);
     for (int i = 0; i < kTwist; i++) {
-        const size_t at = (size_t)image * kTwist + i;
         const float g = mb.grad[i];
         if (!std::isfinite(g)) continue;
-        mb.moment1[at] = kBeta1 * mb.moment1[at] + (1 - kBeta1) * g;
-        mb.moment2[at] = kBeta2 * mb.moment2[at] + (1 - kBeta2) * g * g;
-        mb.twists[at] -= lr * (mb.moment1[at] / fix1) / (std::sqrt(mb.moment2[at] / fix2) + kEps);
+        r[kMoment1 + i] = kBeta1 * r[kMoment1 + i] + (1 - kBeta1) * g;
+        r[kMoment2 + i] = kBeta2 * r[kMoment2 + i] + (1 - kBeta2) * g * g;
+        r[i] -= lr * (r[kMoment1 + i] / fix1) / (std::sqrt(r[kMoment2 + i] / fix2) + kEps);
     }
+    write_row(image);
 }

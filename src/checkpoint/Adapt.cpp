@@ -491,6 +491,11 @@ std::optional<std::array<int, 2>> calib_warp_layout(const JsonValue& state) {
     return std::array<int, 2>{(int)c->get_double("grid", 0), (int)c->get_double("D", 0)};
 }
 
+bool motion_blur_on(const JsonValue& state) {
+    const JsonValue* m = state.find("motion_blur");
+    return m && m->get_double("enabled", 0) != 0;
+}
+
 }  // namespace
 
 
@@ -515,6 +520,7 @@ bool needs_adapt(const JsonValue& state, const TargetLayout& t) {
     bool ck_ppisp = p && p->get_double("enabled", 0) != 0;
     if (ck_ppisp != t.ppisp) return true;
     if (calib_warp_layout(state) != t.calib_warp) return true;
+    if (motion_blur_on(state) != t.motion_blur) return true;
     return false;
 }
 
@@ -750,6 +756,15 @@ std::optional<AdaptedCheckpoint> prepare_adaptation(std::istream& in, const Targ
             if (!t.calib_warp || ck != t.calib_warp || !parts.plain) continue;
             const int64_t row = (int64_t)(*ck)[0] * (*ck)[0] * (*ck)[1];
             if ((int64_t)parts.plain->numel() != row * n_img) continue;
+            emit[base] = *parts.plain;
+            continue;
+        }
+
+        // --- motion blur: kept per image, or dropped to start again ---------
+        if (starts_with(base, "eng.motion_blur.")) {
+            constexpr int64_t kRow = 19;
+            if (!t.motion_blur || !parts.plain || (int64_t)parts.plain->numel() != kRow * n_img)
+                continue;
             emit[base] = *parts.plain;
             continue;
         }
