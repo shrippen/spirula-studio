@@ -9773,6 +9773,25 @@ inline const Msg* choice_label(const char* flag, const char* value) {
     return nullptr;
 }
 
+SS_MSG_EN(motion_blur, "Motion blur model");
+SS_MSG_EN(motion_blur_help,
+    "Render each photo as the mean of the poses its exposure swept and learn that motion, "
+    "so a blurred photo no longer blurs the splats. Slower, and takes more memory.");
+SS_MSG_EN(motion_blur_sub_frames, "Motion blur sub-frames");
+SS_MSG_EN(motion_blur_sub_frames_help,
+    "How many poses stand for one exposure. More follow a long blur better; each blurred "
+    "step costs about that many plain ones.");
+SS_MSG_EN(motion_blur_shutter, "Shutter fraction");
+SS_MSG_EN(motion_blur_shutter_help,
+    "Exposure time times frame rate, 0.25 for 1/100 s at 25 fps. Scales the motion each "
+    "photo starts from, read off its neighbours on the camera path.");
+SS_MSG_EN(motion_blur_start_iter, "Motion blur start");
+SS_MSG_EN(motion_blur_start_iter_help,
+    "The step from which photos are rendered blurred. Before it the splats are too rough "
+    "to tell a motion from.");
+SS_MSG_EN(motion_blur_lr, "Motion learning rate");
+SS_MSG_EN(motion_blur_lr_help, "How fast the motion of a photo is learned.");
+
 }  // namespace field
 }  // namespace msg
 }  // namespace i18n

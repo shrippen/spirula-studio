@@ -274,6 +274,8 @@ void engine_ppisp_optim_step(int step, const PpispStepConfig& cfg);
 // A step blurs when it carries one camera and that camera's image index.
 void engine_init_motion_blur(int n_images, int sub_frames, const float* twists);
 void engine_copy_motion_twists(float* out);  // [n_images, 6]
+// The twist that carries pose `from` to pose `to` (world to camera, 4x4), times `scale`.
+void engine_motion_twist_between(const float* from, const float* to, float scale, float* twist);
 
 // Per-image warp of the ground truth onto the render (docs/notes/calib-warp.md);
 // one table row per post camera, none when n_cams is 0.

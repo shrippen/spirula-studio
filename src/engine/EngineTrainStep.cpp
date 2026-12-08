@@ -229,8 +229,9 @@ static std::map<std::string, float> _engine_step_fwd_bwd_only(
     engine().fwd.kernel_cut = cfg.loss.raster_kernel_cut;
     {
         SplatStageTimer stage_timer;
-        if (!_engine_motion_blur_forward(primitive, sh_degree, packed, (int)render.dist_type,
-                                         render.normal, bilagrid_cam_indices)) {
+        if (!_engine_motion_blur_forward(cfg.motion_blur.on, primitive, sh_degree, packed,
+                                         (int)render.dist_type, render.normal,
+                                         bilagrid_cam_indices)) {
             forward_3dgs(primitive, sh_degree, packed, /*output_median=*/false,
                          (int)render.dist_type, render.normal);
         }

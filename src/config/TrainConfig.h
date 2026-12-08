@@ -384,6 +384,11 @@ inline bool train_choice_valid(const std::string& value, const char* choices) {
     X(int, calib_warp_start_iter, 1000, "correction", "expert", "")          \
     X(float, calib_warp_step, 0.5f, "correction", "expert", "")              \
     X(float, calib_warp_smooth, 0.05f, "correction", "expert", "")           \
+    X(bool, motion_blur, false, "correction", "advanced", "")                \
+    X(int, motion_blur_sub_frames, 5, "correction", "advanced", "")          \
+    X(float, motion_blur_shutter, 0.25f, "correction", "advanced", "")       \
+    X(int, motion_blur_start_iter, 20000, "correction", "expert", "")        \
+    X(float, motion_blur_lr, 0.00002f, "correction", "expert", "")           \
                                                                              \
     /* ==== colorspace -- linear vs display encoding, and which gamut ==== */\
     X(std::optional<bool>, image_color_is_linear, std::nullopt, "colorspace", "basic", "") \

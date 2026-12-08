@@ -45,6 +45,7 @@
 #include "external/stb_image_write.h"
 
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <array>
 #include <cmath>
@@ -693,6 +694,9 @@ EngineStepConfig build_step_config(const TrainConfig& c, const RunState& st, int
     float alpha = st.train_frame_scale;
     EngineStepConfig cfg;
 
+    cfg.motion_blur.on = c.motion_blur && step >= c.motion_blur_start_iter;
+    cfg.motion_blur.lr = c.motion_blur_lr;
+
     // ---- loss ----------------------------------------------------------
     cfg.loss.weights = build_loss_weights(c, step);
     cfg.loss.w_ssim = c.ssim_lambda;
@@ -1207,6 +1211,11 @@ void TrainerSession::check_config() {
         log(lmsg::warn_init_ply_ignored.get());
     else if (!cfg.init_ply.empty())
         find_splat_ply(cfg.init_ply);  // before the dataset is parsed, not after
+    // The blur model reads a pose gradient neither of these paths hands back.
+    if (cfg.motion_blur) {
+        cfg.use_fused_proj_bwd_optim = false;
+        cfg.quantization_level = 0;
+    }
     if (cfg.progressive_resolution) resolution_setpoints(cfg);
     if (cfg.progressive_resolution && cfg.progressive_splat_budget)
         progressive::resolve_budget(resolution_setpoints(cfg), cfg.progressive_splat_budget_schedule, 1, cfg.cap_max);
@@ -1590,6 +1599,39 @@ static void check_cuda_runtime() {
 // PPISP exposure seeds: `ev_scale` x EXIF EV per POST-split slot, centred per
 // group (docs/datasets.md). The scale is 1 for a gain on linear light, 0.5 on
 // the sRGB render, where a bracketed +1 EV measures x2^0.49.
+// The motion each image starts its exposure with, [n_post, 6]: the twist between its
+// neighbours on the camera path, scaled to the shutter. A path is the images of one
+// folder whose names differ only in a trailing frame number.
+static std::vector<float> path_twists(const ParsedDataset& ds, const PostSplitCameras& post,
+                                      float shutter) {
+    struct Frame { long long number; int64_t image; };
+    std::map<std::string, std::vector<Frame>> paths;
+    for (int64_t i = 0; i < ds.num_cameras; i++) {
+        const fs::path file(ds.image_filenames[i]);
+        const std::string stem = file.stem().string();
+        size_t digits = stem.size();
+        while (digits > 0 && std::isdigit((unsigned char)stem[digits - 1])) digits--;
+        if (digits == stem.size() || stem.size() - digits > 15) continue;
+        paths[(file.parent_path() / stem.substr(0, digits)).string()].push_back(
+            {std::stoll(stem.substr(digits)), i});
+    }
+    std::vector<float> twists((size_t)post.n_post * 6, 0.0f);
+    for (auto& [name, frames] : paths) {
+        std::sort(frames.begin(), frames.end(),
+                  [](const Frame& a, const Frame& b) { return a.number < b.number; });
+        for (size_t at = 0; at < frames.size(); at++) {
+            const Frame& before = frames[at > 0 ? at - 1 : at];
+            const Frame& after = frames[at + 1 < frames.size() ? at + 1 : at];
+            if (after.number == before.number) continue;
+            engine_motion_twist_between(
+                &post.viewmats[(size_t)before.image * 16], &post.viewmats[(size_t)after.image * 16],
+                shutter / (float)(after.number - before.number),
+                &twists[(size_t)frames[at].image * 6]);
+        }
+    }
+    return twists;
+}
+
 static std::vector<float> exif_exposure_evs(const ParsedDataset& ds,
                                             const PostSplitCameras& post,
                                             bool arithmetic_mean, float ev_scale,
@@ -2000,6 +2042,11 @@ void TrainerSession::setup_engine_steps() {
         engine_init_calib_warp(n_grids, cw);
     } else {
         engine_init_calib_warp(0, CalibWarpConfig{});
+    }
+    if (cfg.motion_blur && !post.any_warp) {
+        const std::vector<float> twists =
+            path_twists(ds, post, cfg.motion_blur_shutter);
+        engine_init_motion_blur(n_grids, cfg.motion_blur_sub_frames, twists.data());
     }
 
     // ---- Resume --------------------------------------------------------

@@ -274,8 +274,9 @@ void _ensure_ppisp_optim_state();
 // Motion blur (EngineMotionBlur.cpp). The forward renders the sub-poses and hands their
 // mean to the image stages; false when this step renders plain. The backward runs once
 // per sub-pose: begin returns their count (0: plain) and takes over the seeds.
-bool _engine_motion_blur_forward(const std::string& primitive, int sh_degree, bool packed,
-                                 int dist_type, bool normal, TorchTensorView cam_indices);
+bool _engine_motion_blur_forward(bool on, const std::string& primitive, int sh_degree,
+                                 bool packed, int dist_type, bool normal,
+                                 TorchTensorView cam_indices);
 int _engine_motion_blur_begin_backward(TorchTensorView& v_rgb, TorchTensorView& v_depth,
                                        TorchTensorView& v_Ts);
 DeviceTensor2D<float>* _engine_motion_blur_sub_forward(int k);

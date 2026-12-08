@@ -123,11 +123,43 @@ void engine_copy_motion_twists(float* out) {
     std::copy(twists.begin(), twists.end(), out);
 }
 
-bool _engine_motion_blur_forward(const std::string& primitive, int sh_degree, bool packed,
-                                 int dist_type, bool normal, TorchTensorView cam_indices) {
+void engine_motion_twist_between(const float* from, const float* to, float scale, float* twist) {
+    // D = to * from^-1 = [R | t]; from is a rigid motion, so its inverse is [Rf^T | -Rf^T tf].
+    float R[9], t[3];
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            R[i * 3 + j] = 0;
+            for (int n = 0; n < 3; n++) R[i * 3 + j] += to[i * 4 + n] * from[j * 4 + n];
+        }
+    }
+    for (int i = 0; i < 3; i++) {
+        t[i] = to[i * 4 + 3];
+        for (int j = 0; j < 3; j++) t[i] -= R[i * 3 + j] * from[j * 4 + 3];
+    }
+    const float cosine = std::clamp((R[0] + R[4] + R[8] - 1) / 2, -1.0f, 1.0f);
+    const float angle = std::acos(cosine);
+    const float w_scale = angle < 1e-4f ? 0.5f : angle / (2 * std::sin(angle));
+    const float w[3] = {w_scale * (R[7] - R[5]), w_scale * (R[2] - R[6]), w_scale * (R[3] - R[1])};
+    // v = J^-1 t, with J^-1 = I - K/2 + c K^2 for the rotation's cross matrix K.
+    const float c = angle < 1e-4f
+        ? 1.0f / 12
+        : (1 - angle * std::sin(angle) / (2 * (1 - cosine))) / (angle * angle);
+    const float wxt[3] = {w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2],
+                          w[0] * t[1] - w[1] * t[0]};
+    const float wxwxt[3] = {w[1] * wxt[2] - w[2] * wxt[1], w[2] * wxt[0] - w[0] * wxt[2],
+                            w[0] * wxt[1] - w[1] * wxt[0]};
+    for (int i = 0; i < 3; i++) {
+        twist[i] = scale * w[i];
+        twist[3 + i] = scale * (t[i] - 0.5f * wxt[i] + c * wxwxt[i]);
+    }
+}
+
+bool _engine_motion_blur_forward(bool on, const std::string& primitive, int sh_degree,
+                                 bool packed, int dist_type, bool normal,
+                                 TorchTensorView cam_indices) {
     auto& mb = engine().motion_blur;
     mb.image = -1;
-    if (mb.sub_frames <= 0 || engine().camera.num != 1) return false;
+    if (!on || mb.sub_frames <= 0 || engine().camera.num != 1) return false;
     const int image = step_image(cam_indices);
     if (image < 0 || image >= (int)mb.visits.size()) return false;
     if (dist_type != 0 || normal)

@@ -167,11 +167,23 @@ bool twist_is_recovered(const std::vector<float>& photo) {
                 ok ? "ok" : "FAIL", after, before);
     return ok;
 }
+
+// The twist read off two poses is the one that carries the first to the second.
+bool twist_between_poses() {
+    const auto moved = sub_pose(kPlanted, 1.0f);
+    Twist read;
+    engine_motion_twist_between(kPose, moved.data(), 1.0f, read.data());
+    const float apart = distance(read, kPlanted);
+    const bool ok = apart < 1e-5f;
+    std::printf("%s twist between poses: within %.2g of the planted one\n", ok ? "ok" : "FAIL", apart);
+    return ok;
+}
 }  // namespace
 
 int main() {
     const std::vector<float> photo = blurred_photo();
-    bool ok = one_frame_is_plain(photo);
+    bool ok = twist_between_poses();
+    ok &= one_frame_is_plain(photo);
     ok &= mean_meets_photo(photo);
     ok &= twist_is_recovered(photo);
     engine_reset();

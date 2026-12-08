@@ -436,6 +436,7 @@ struct PcaRegConfig {
 
 // The blur model's twist per image (EngineMotionBlur.cpp); 0 holds the twists.
 struct MotionBlurStepConfig {
+    bool on = true;  // false renders this step plain
     float lr = 0.0f;
 };
 
