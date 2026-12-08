@@ -23,6 +23,49 @@
 
 namespace nn {
 
+namespace {
+
+// A 16-bit file that is not display sRGB already: converted from its own
+// samples, since an 8-bit linear copy leaves nothing in the shadows.
+Image load_wide(const std::string& path, const std::string& gamut, bool is_linear,
+                const colorspace::Exposure& exposure) {
+    Image img;
+    int w = 0, h = 0, c = 0;
+    std::unique_ptr<uint16_t, decltype(&stbi_image_free)> data(
+        stbi_load_16(path.c_str(), &w, &h, &c, 3), &stbi_image_free);
+    if (!data) {
+        NN_LOG_ERROR("load_image: cannot read '%s': %s\n", path.c_str(),
+                     stbi_failure_reason() ? stbi_failure_reason() : "unknown format");
+        return img;
+    }
+    const size_t n = (size_t)w * h;
+    const colorspace::Mat3 m = colorspace::gamut_to_rec709(gamut);
+    std::vector<float> lin(n * 3);
+    for (size_t i = 0; i < n; i++) {
+        float v[3];
+        for (int k = 0; k < 3; k++) {
+            const float x = data.get()[i * 3 + k] * (1.0f / 65535.0f);
+            v[k] = is_linear ? x : colorspace::srgb_to_linear(x);
+        }
+        colorspace::apply3x3(m, v);
+        for (int k = 0; k < 3; k++) lin[i * 3 + k] = v[k];
+    }
+    std::vector<float> luma;
+    const size_t step = colorspace::exposure_sample_step((size_t)w, (size_t)h);
+    for (size_t y = 0; y < (size_t)h && exposure.automatic; y += step)
+        for (size_t x = 0; x < (size_t)w; x += step) luma.push_back(colorspace::luma709(&lin[(y * w + x) * 3]));
+    const float gain = colorspace::exposure_gain(exposure, luma);
+    const float* thresh = colorspace::srgb8_thresholds();
+    img.width = w;
+    img.height = h;
+    img.channels = 3;
+    img.data.resize(n * 3);
+    for (size_t i = 0; i < n * 3; i++) img.data[i] = colorspace::quantize_srgb8(thresh, lin[i] * gain);
+    return img;
+}
+
+}  // namespace
+
 Image load_image(const std::string& path, const std::string& gamut,
                  std::optional<bool> is_linear, const colorspace::Exposure& exposure) {
     Image img;
@@ -45,6 +88,9 @@ Image load_image(const std::string& path, const std::string& gamut,
         img.channels = 3;
         return img;
     }
+    if (!colorspace::is_identity(gamut, is_linear.value_or(false)) &&
+        stbi_is_16_bit(path.c_str()))
+        return load_wide(path, gamut, is_linear.value_or(false), exposure);
     std::unique_ptr<uint8_t, decltype(&stbi_image_free)> data(
         stbi_load(path.c_str(), &w, &h, &c, 3), &stbi_image_free);
     if (!data) {
