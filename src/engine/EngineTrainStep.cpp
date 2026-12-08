@@ -229,8 +229,11 @@ static std::map<std::string, float> _engine_step_fwd_bwd_only(
     engine().fwd.kernel_cut = cfg.loss.raster_kernel_cut;
     {
         SplatStageTimer stage_timer;
-        forward_3dgs(primitive, sh_degree, packed, /*output_median=*/false,
-                     (int)render.dist_type, render.normal);
+        if (!_engine_motion_blur_forward(primitive, sh_degree, packed, (int)render.dist_type,
+                                         render.normal, bilagrid_cam_indices)) {
+            forward_3dgs(primitive, sh_degree, packed, /*output_median=*/false,
+                         (int)render.dist_type, render.normal);
+        }
     }
     _engine_step_image_stages(bilagrid_cam_indices);
     _engine_calib_warp_before_loss(step, skip_tiles);
@@ -253,6 +256,7 @@ static std::map<std::string, float> _engine_step_fwd_bwd_only(
         cfg.loss.color_shift_reg_beta,
         cfg.loss.segment_and_ignore_mask);
     _engine_calib_warp_restore_gt();
+    _engine_motion_blur_update(cfg.motion_blur.lr);
     engine().fwd.kernel_cut = 0.0f;
     // Less the allocator's time: a buffer growing under a finer trial is not
     // what that bin size costs, and counted against it the search flips.

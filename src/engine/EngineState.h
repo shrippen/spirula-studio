@@ -139,6 +139,31 @@ struct WorldSplats {
     bool features_sh_seeded = false;
 };
 
+// Motion blur in training (EngineMotionBlur.cpp): a photo is the mean of the
+// sub-poses its exposure swept, exp(s * twist) * pose for s in (-1/2, 1/2).
+struct MotionBlurState {
+    int sub_frames = 0;              // 0: the model is off
+    std::vector<float> twists;       // [N, 6]: rotation, then translation, over the exposure
+    std::vector<float> moment1, moment2;  // Adam's, moved only when the image is visited
+    std::vector<int32_t> visits;     // [N]
+
+    // The training step in flight; image < 0 when it renders plain.
+    int image = -1;
+    std::array<float, 16> base{};    // the image's own pose
+    std::array<float, 6> grad{};
+    // forward_3dgs stops before the image stages, which take the mean instead.
+    bool hold_tail = false;
+    std::string primitive;
+    int sh_degree = 0;
+    bool packed = false;
+    bool skip_depth = false;
+    bool outer_skip_grad_zero = false;
+    DeviceVector<int32_t> tile_active;
+    DeviceTensor3D<float3> rgb, v_rgb;
+    DeviceTensor3D<float> Ts, depth, v_Ts, v_depth;
+    DeviceTensor2D<float> v_viewmats;  // [1, 16]
+};
+
 // Camera table (re-copied each frame into pool).
 struct CameraTable {
     int32_t num    = 0;
@@ -861,6 +886,7 @@ struct EngineState {
     ColorSpaceState  color_space;
     AppearanceState  appearance;
     CalibWarpState   calib_warp;
+    MotionBlurState  motion_blur;
     ColorShiftRegState color_shift_reg;
     PcaRegState        pca_reg;
 

@@ -637,6 +637,14 @@ void forward_3dgs(
 
     timing.reset();
 
+    // A sub-pose of a blurred image: the stages take the mean of them later.
+    if (engine().motion_blur.hold_tail) return;
+    _engine_forward_image_tail(ppisp_in_forward, ppisp_after_encode);
+    // Results stay in pool — use engine_copy_render_to_host to fetch
+}
+
+
+void _engine_forward_image_tail(bool ppisp_in_forward, bool ppisp_after_encode) {
     // render -> bg -> [PPISP] -> encode -> [PPISP] -> bilagrid -> [PPISP] ->
     // loss. The stages before the grid run here, so eval and viewer renders get
     // them too; only the arming flags let PPISP in.
@@ -649,8 +657,6 @@ void forward_3dgs(
         if (ppisp_in_forward) _engine_ppisp_forward_current();
         _engine_color_space_forward();
     }
-
-    // Results stay in pool — use engine_copy_render_to_host to fetch
 }
 
 

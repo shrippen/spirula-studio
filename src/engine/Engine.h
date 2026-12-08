@@ -269,6 +269,12 @@ void engine_ppisp_forward(TorchTensorView cam_indices);
 // in PPISPRegLossIndex order.
 void engine_ppisp_optim_step(int step, const PpispStepConfig& cfg);
 
+// Motion blur: each of n_images is rendered as the mean of sub_frames sub-poses along
+// its twist ([n_images, 6], rotation then translation over the exposure; null is rest).
+// A step blurs when it carries one camera and that camera's image index.
+void engine_init_motion_blur(int n_images, int sub_frames, const float* twists);
+void engine_copy_motion_twists(float* out);  // [n_images, 6]
+
 // Per-image warp of the ground truth onto the render (docs/notes/calib-warp.md);
 // one table row per post camera, none when n_cams is 0.
 void engine_init_calib_warp(int n_cams, const CalibWarpConfig& cfg);

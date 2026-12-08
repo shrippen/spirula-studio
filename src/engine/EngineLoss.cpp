@@ -132,18 +132,19 @@ static void _alloc_grad_buffers() {
 // Callers must have run _alloc_grad_buffers() first. Used by the loss-driven
 // backward and by the direct cotangent-injection entrypoint
 // (engine_backward_from_render_grad).
-static void _engine_raster_proj_backward(
+static void _engine_raster_proj_backward_one(
     TorchTensorView v_render_rgb,
     TorchTensorView v_render_depth,
     TorchTensorView v_render_Ts_tv,
     const DeviceTensor3D<float>& accum_weight_map,
     DensifyAccumMode accum_mode,
-    const DeviceTensor3D<float>& v_median = DeviceTensor3D<float>(),
-    TorchTensorView v_rgb_dist = _tv_null(),
-    TorchTensorView v_depth_dist = _tv_null(),
-    TorchTensorView v_normal_dist = _tv_null(),
-    float v_dist_rgb_per_depth = 0.0f,
-    TorchTensorView v_render_normal = _tv_null()
+    const DeviceTensor3D<float>& v_median,
+    TorchTensorView v_rgb_dist,
+    TorchTensorView v_depth_dist,
+    TorchTensorView v_normal_dist,
+    float v_dist_rgb_per_depth,
+    TorchTensorView v_render_normal,
+    DeviceTensor2D<float>* v_viewmats  // [C, 16] to add the pose gradient to, or null
 ) {
     SplatStageTimer stage_timer;
     StepTimingScope timing(StepPart::Backward, StepScale::SplatsPixels);
@@ -385,7 +386,7 @@ static void _engine_raster_proj_backward(
                 engine().camera.model_str,
         engine().camera.distortion_str, _dt2d_tv(engine().camera.dist_coeffs),
                 engine().fwd.camera_ids, engine().fwd.gaussian_ids,
-                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, nullptr,
+                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, v_viewmats,
                 vp_opt, vb_opt, num_sh_buffer, sh_value_bits, sh_bounds_stride);
         } else if (engine().primitive == "mip") {
             projection_mip_backward(
@@ -395,7 +396,7 @@ static void _engine_raster_proj_backward(
                 engine().camera.model_str,
         engine().camera.distortion_str, _dt2d_tv(engine().camera.dist_coeffs),
                 engine().fwd.camera_ids, engine().fwd.gaussian_ids,
-                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, nullptr,
+                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, v_viewmats,
                 vp_opt, vb_opt, num_sh_buffer, sh_value_bits, sh_bounds_stride);
         } else if (engine_primitive_eval3d(engine().primitive)) {
             projection_3dgut_backward(
@@ -405,10 +406,45 @@ static void _engine_raster_proj_backward(
                 engine().camera.model_str,
         engine().camera.distortion_str, _dt2d_tv(engine().camera.dist_coeffs),
                 engine().fwd.camera_ids, engine().fwd.gaussian_ids,
-                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, nullptr,
+                engine().fwd.aabb, v_splats_s_out, v_splats_w_out, v_viewmats,
                 vp_opt, vb_opt, num_sh_buffer, sh_value_bits, sh_bounds_stride);
         }
     }
+}
+
+
+// A blurred image takes the backward once per sub-pose, each on a fresh forward of it.
+static void _engine_raster_proj_backward(
+    TorchTensorView v_render_rgb,
+    TorchTensorView v_render_depth,
+    TorchTensorView v_render_Ts_tv,
+    const DeviceTensor3D<float>& accum_weight_map,
+    DensifyAccumMode accum_mode,
+    const DeviceTensor3D<float>& v_median = DeviceTensor3D<float>(),
+    TorchTensorView v_rgb_dist = _tv_null(),
+    TorchTensorView v_depth_dist = _tv_null(),
+    TorchTensorView v_normal_dist = _tv_null(),
+    float v_dist_rgb_per_depth = 0.0f,
+    TorchTensorView v_render_normal = _tv_null()
+) {
+    const int sub_frames =
+        _engine_motion_blur_begin_backward(v_render_rgb, v_render_depth, v_render_Ts_tv);
+    if (sub_frames == 0) {
+        _engine_raster_proj_backward_one(
+            v_render_rgb, v_render_depth, v_render_Ts_tv, accum_weight_map, accum_mode,
+            v_median, v_rgb_dist, v_depth_dist, v_normal_dist, v_dist_rgb_per_depth,
+            v_render_normal, nullptr);
+        return;
+    }
+    for (int k = 0; k < sub_frames; k++) {
+        DeviceTensor2D<float>* v_viewmats = _engine_motion_blur_sub_forward(k);
+        _engine_raster_proj_backward_one(
+            v_render_rgb, v_render_depth, v_render_Ts_tv, accum_weight_map, accum_mode,
+            v_median, v_rgb_dist, v_depth_dist, v_normal_dist, v_dist_rgb_per_depth,
+            v_render_normal, v_viewmats);
+        _engine_motion_blur_take_grad(k);
+    }
+    _engine_motion_blur_end_backward();
 }
 
 

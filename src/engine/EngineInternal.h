@@ -271,6 +271,20 @@ void _ensure_ppisp_optim_state();
 // Calibration warp: fit and swap gt.rgb for the warped copy before the loss,
 // the loss-gradient update after it, and the swap undone after the backward.
 // tiles_skipped: the forward left out tiles the unwarped mask excludes.
+// Motion blur (EngineMotionBlur.cpp). The forward renders the sub-poses and hands their
+// mean to the image stages; false when this step renders plain. The backward runs once
+// per sub-pose: begin returns their count (0: plain) and takes over the seeds.
+bool _engine_motion_blur_forward(const std::string& primitive, int sh_degree, bool packed,
+                                 int dist_type, bool normal, TorchTensorView cam_indices);
+int _engine_motion_blur_begin_backward(TorchTensorView& v_rgb, TorchTensorView& v_depth,
+                                       TorchTensorView& v_Ts);
+DeviceTensor2D<float>* _engine_motion_blur_sub_forward(int k);
+void _engine_motion_blur_take_grad(int k);
+void _engine_motion_blur_end_backward();
+void _engine_motion_blur_update(float lr);
+// The image stages of a forward: background, PPISP, colour space.
+void _engine_forward_image_tail(bool ppisp_in_forward, bool ppisp_after_encode);
+
 void _engine_calib_warp_before_loss(int step, bool tiles_skipped);
 void _engine_calib_warp_after_loss(TorchTensorView v_render_rgb);
 void _engine_calib_warp_restore_gt();

@@ -434,6 +434,11 @@ struct PcaRegConfig {
     bool      timed = false;
 };
 
+// The blur model's twist per image (EngineMotionBlur.cpp); 0 holds the twists.
+struct MotionBlurStepConfig {
+    float lr = 0.0f;
+};
+
 // Bundle passed to engine_train_step covering all per-step config groups.
 struct EngineStepConfig {
     LossConfig           loss;
@@ -443,4 +448,5 @@ struct EngineStepConfig {
     BilagridStepConfig   bilagrid;
     PpispStepConfig      ppisp;
     BackgroundStepConfig background;
+    MotionBlurStepConfig motion_blur;
 };
