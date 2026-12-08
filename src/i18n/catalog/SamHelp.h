@@ -990,6 +990,9 @@ SS_MSG(xh_no_autorotate,
     RU("не поворачивать кадры на угол, который требует съёмка"),
     TR("kareleri çekimin istediği açıyla döndürme"));
 
+SS_MSG_EN(xh_linear,
+    "write scene-linear Rec.709 frames, 16-bit PNG clipped at 1: the built-in --lut's "
+    "log curve and gamut without its look; masks and previews still see the graded picture");
 SS_MSG(xh_lut,
     EN("colour LUT applied to every frame: a .cube file, a built-in name ({0}), or "
        "`auto` for the one the clip's own metadata names"),

@@ -169,6 +169,7 @@ void usage() {
     for (const app::BuiltinLut& b : app::builtin_luts())
         luts += (luts.empty() ? "" : ", ") + std::string(b.id);
     help_row("    --lut <file|name>", spirula::i18n::format(H::xh_lut, {luts}));
+    help_row("    --linear", H::xh_linear);
     help_row("    --track <i>", H::xh_track);
     help_row("    --sync", H::xh_sync);
     help_row("    --adaptive", H::xh_adaptive);
@@ -247,6 +248,7 @@ struct Options {
     bool   auto_rotate = true;
     float  scale = 1.0f;
     std::string lut;
+    bool   linear = false;
     int    track = -1;
     bool   sync = false;
     bool   adaptive = false;
@@ -316,6 +318,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--autorotate") o.auto_rotate = true;
         else if (a == "--scale") o.scale = std::strtof(next("--scale"), nullptr);
         else if (a == "--lut") o.lut = next("--lut");
+        else if (a == "--linear") o.linear = true;
         else if (a == "--track") o.track = std::atoi(next("--track"));
         else if (a == "--sync") o.sync = true;
         else if (a == "--adaptive") o.adaptive = true;
@@ -488,6 +491,7 @@ int sam_cli_extract(int argc, char** argv) {
     if (o.lut == "auto") job.lut = app::detect_log_lut(o.input);
     else if (app::find_builtin_lut(o.lut)) job.lut = app::builtin_lut_spec(o.lut);
     else job.lut = o.lut;
+    job.linear = o.linear;
     job.track = o.track;
     job.sync_tracks = o.sync;
     job.adaptive = o.adaptive;

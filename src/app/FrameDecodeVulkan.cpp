@@ -335,7 +335,8 @@ bool decode_lockstep_vulkan(const FrameExtractJob& o, const FrameExtractSinks& s
                     return true;
                 }
             }
-            ok = on_frame(imgs, chosen.index, err);
+            LinearPictures none;
+            ok = on_frame(imgs, none, chosen.index, err);
             if (!ok) {
                 log_line(sinks, "frame " + std::to_string(chosen.index) + ": " + err);
             } else {

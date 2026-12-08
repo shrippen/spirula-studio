@@ -20,9 +20,11 @@
 namespace app {
 
 // The chosen instant's pictures, one per track in the order they were asked
-// for, and the source frame it is.
-using InstantSink = std::function<bool(std::vector<nn::Image>& imgs, int64_t index,
-                                       std::string& err)>;
+// for, and the source frame it is. With FrameLook::linear, `linear` holds each
+// track's scene-linear RGB16 beside its graded picture; else it is empty.
+using LinearPictures = std::vector<std::vector<uint16_t>>;
+using InstantSink = std::function<bool(std::vector<nn::Image>& imgs, LinearPictures& linear,
+                                       int64_t index, std::string& err)>;
 
 void log_line(const FrameExtractSinks& sinks, const std::string& s);
 

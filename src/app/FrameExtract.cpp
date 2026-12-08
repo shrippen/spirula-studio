@@ -465,6 +465,14 @@ namespace {
 // What a chosen instant becomes
 // ---------------------------------------------------------------------------
 
+// A scene-linear picture goes to disk in place of its graded one, which only the
+// preview and the masker saw.
+void take_linear(WriteJob& job, const nn::Image& graded, std::vector<uint16_t>& linear) {
+    job.rgb16 = std::move(linear);
+    job.rgb16_w = graded.width;
+    job.rgb16_h = graded.height;
+}
+
 // One track into one folder, masked on the way when there is a masker.
 bool extract_track(const FrameExtractJob& o, const FrameExtractSinks& sinks,
                    const Decode& decode, int track, const fs::path& image_dir,
@@ -474,7 +482,8 @@ bool extract_track(const FrameExtractJob& o, const FrameExtractSinks& sinks,
     fs::create_directories(image_dir);
     if (masker) fs::create_directories(mask_dir);
     const bool jpeg = o.quality >= 0 && o.quality <= 100;
-    auto on_frame = [&](std::vector<nn::Image>& imgs, int64_t index, std::string&) {
+    auto on_frame = [&](std::vector<nn::Image>& imgs, LinearPictures& linear, int64_t index,
+                        std::string&) {
         nn::Image& image = imgs[0];
         char stem[64];
         std::snprintf(stem, sizeof(stem), "%05lld", (long long)index);
@@ -501,11 +510,12 @@ bool extract_track(const FrameExtractJob& o, const FrameExtractSinks& sinks,
             }
         }
         WriteJob job;
-        job.path = (image_dir / (std::string(stem) + (jpeg ? ".jpg" : ".png"))).string();
+        job.path = (image_dir / (std::string(stem) + (jpeg && !o.linear ? ".jpg" : ".png"))).string();
         if (sinks.preview && image.channels == 3)
             sinks.preview(image.data.data(), image.width, image.height, job.path);
         job.quality = o.quality;
         job.exif = exposure.exif(index);
+        if (!linear.empty()) take_linear(job, image, linear[0]);
         job.image = std::move(image);
         const double t0 = nn::now_ms();
         pool.submit(std::move(job));
@@ -540,7 +550,8 @@ bool extract_pair(const FrameExtractJob& o, const FrameExtractSinks& sinks,
     std::vector<uint8_t> canvas((size_t)o.eac.canvasW() * o.eac.canvasH() * 3);
     const bool jpeg = o.quality >= 0 && o.quality <= 100;
 
-    auto on_frame = [&](std::vector<nn::Image>& track, int64_t index, std::string& err) {
+    auto on_frame = [&](std::vector<nn::Image>& track, LinearPictures&, int64_t index,
+                        std::string& err) {
         for (size_t k = 0; k < track.size(); k++)
             if (track[k].width != o.eac.track_w || track[k].height != o.eac.track_h) {
                 err = "track " + std::to_string(k) + " decoded at another size";
@@ -596,17 +607,19 @@ bool extract_synced(const FrameExtractJob& o, const FrameExtractSinks& sinks,
         log_line(sinks, "track " + std::to_string(tracks[k]) + " -> " + dirs.back().string());
     }
     const bool jpeg = o.quality >= 0 && o.quality <= 100;
-    auto on_frame = [&](std::vector<nn::Image>& imgs, int64_t index, std::string&) {
+    auto on_frame = [&](std::vector<nn::Image>& imgs, LinearPictures& linear, int64_t index,
+                        std::string&) {
         char stem[64];
         std::snprintf(stem, sizeof(stem), "%05lld", (long long)index);
         const std::vector<uint8_t> exif = exposure.exif(index);
         for (size_t k = 0; k < imgs.size(); k++) {
             WriteJob job;
-            job.path = (dirs[k] / (std::string(stem) + (jpeg ? ".jpg" : ".png"))).string();
+            job.path = (dirs[k] / (std::string(stem) + (jpeg && !o.linear ? ".jpg" : ".png"))).string();
             if (sinks.preview && imgs[k].channels == 3)
                 sinks.preview(imgs[k].data.data(), imgs[k].width, imgs[k].height, job.path);
             job.quality = o.quality;
             job.exif = exif;
+            if (!linear.empty()) take_linear(job, imgs[k], linear[k]);
             job.image = std::move(imgs[k]);
             const double t0 = nn::now_ms();
             pool.submit(std::move(job));
@@ -661,6 +674,11 @@ bool extract_frames(const FrameExtractJob& job_in, const FrameExtractSinks& sink
     }
 
     const bool pano = job.eac.valid() && !job.views.empty();
+    if (job.linear && (pano || job.packed_lenses >= 2 || dec.builtin)) {
+        error = "scene-linear frames are written by the ffmpeg decoder, one picture per "
+                "track: use --decoder ffmpeg, and no 360 views or packed lenses";
+        return false;
+    }
     if (pano) {
         // The layout is measured in source pixels and the sphere is turned by
         // the plan's own yaw/pitch/roll, so neither of these can be honoured

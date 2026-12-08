@@ -6,6 +6,9 @@
 #include "sfm/core/Telemetry.h"
 #endif
 
+#include "core/HardwareThreads.h"
+#include "core/Parallel.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -163,6 +166,43 @@ void map(const LogLutParams& p, const double* slopes, const double code[3], floa
     for (int c = 0; c < 3; c++) out[c] = (float)std::clamp(v[c], 0.0, 1.0);
 }
 
+// DJI D-Log M, measured on an Osmo 360 (tools/measure_log_curve.py is not part of
+// this repository; the method is in docs/notes/log-luts.md): log2 exposure in
+// quarter stops from kDLogMLog2First, one 10-bit code value as recorded per step.
+// Self-measured on one camera, not DJI's; better measurements are welcome.
+constexpr double kDLogMLog2First = -16.2436, kDLogMLog2Step = 0.25;
+constexpr double kDLogMMiddle = 1.0 / 400;  // linear 1 is luminance 1 at 1/400 s
+constexpr double kDLogMBlack = 64.0;        // code of black, video range
+constexpr double kDLogMCodes[] = {
+    74.92,  77.13,  80.13,  82.84,  85.79,  90.37,  95.80,  101.48, 108.95, 116.54, 126.71,
+    138.05, 148.84, 159.94, 169.72, 180.11, 191.51, 203.25, 215.69, 230.18, 245.98, 261.94,
+    279.00, 298.83, 320.75, 342.63, 366.13, 393.57, 423.17, 454.90, 488.09, 525.81, 561.66,
+    597.01, 628.77, 659.25, 689.49, 720.90, 748.59, 777.57, 806.77, 833.82, 860.70, 888.62,
+    920.15};
+// Its camera RGB to linear Rec.709, fitted to a colour chart with grey kept grey.
+constexpr float kDLogMTo709[9] = {1.17766f,  -0.10732f, -0.07035f, -0.04378f, 1.11293f,
+                                  -0.06915f, -0.00493f, -0.18117f, 1.18609f};
+
+// Full-range code (what a video decode hands over) to linear, on the measured knots:
+// straight to 0 at black below the first, on in log at the last slope above it.
+double decode_dlogm(double x) {
+    const double code = kDLogMBlack + x * (940 - kDLogMBlack);  // video range: 64..940
+    constexpr int n = sizeof(kDLogMCodes) / sizeof(kDLogMCodes[0]);
+    const double shift = -std::log2(kDLogMMiddle);
+    auto log2_at = [](int k) { return kDLogMLog2First + kDLogMLog2Step * k; };
+    if (code < kDLogMCodes[0])
+        return std::exp2(log2_at(0) + shift) *
+               std::max(0.0, (code - kDLogMBlack) / (kDLogMCodes[0] - kDLogMBlack));
+    if (code > kDLogMCodes[n - 1]) {
+        const double slope = kDLogMLog2Step / (kDLogMCodes[n - 1] - kDLogMCodes[n - 2]);
+        return std::exp2(log2_at(n - 1) + shift + slope * (code - kDLogMCodes[n - 1]));
+    }
+    int k = 0;
+    while (k + 2 < n && code > kDLogMCodes[k + 1]) k++;
+    const double t = (code - kDLogMCodes[k]) / (kDLogMCodes[k + 1] - kDLogMCodes[k]);
+    return std::exp2(log2_at(k) + t * kDLogMLog2Step + shift);
+}
+
 const LogLutParams* find_params(const std::string& id) {
     for (const LogLutParams& p : kLogLuts)
         if (id == p.lut.id) return &p;
@@ -204,6 +244,71 @@ std::string detect_log_lut(const std::string& video) {
     (void)video;
 #endif
     return {};
+}
+
+bool bake_builtin_linear(const std::string& id, LinearDecode& out, std::string& error) {
+    const LogLutParams* p = find_params(id);
+    if (!p) {
+        error = "no built-in LUT named " + id;
+        return false;
+    }
+    // The fitted D-Log M looks sit on D-Log, which D-Log M is not; only the
+    // Osmo 360's generation has a measured curve.
+    const bool dlogm = id.rfind("dji-dlog-m", 0) == 0;
+    if (dlogm && id != "dji-dlog-m") {
+        error = id + ": no measured D-Log M curve for this camera";
+        return false;
+    }
+    out.curve.resize(kLinearSteps);
+    for (int i = 0; i < kLinearSteps; i++) {
+        const double x = (double)i / (kLinearSteps - 1);
+        out.curve[(size_t)i] = (float)(dlogm ? decode_dlogm(x) : decode(p->curve, x));
+    }
+    for (int i = 0; i < 9; i++) out.to709[i] = dlogm ? kDLogMTo709[i] : (float)p->to709[i];
+    return true;
+}
+
+bool bake_lut_linear(const std::string& spec, LinearDecode& out, std::string& error) {
+    if (!is_builtin_lut(spec)) {
+        error = "scene-linear frames need a built-in log LUT, which knows its curve; got \"" +
+                spec + "\"";
+        return false;
+    }
+    return bake_builtin_linear(spec.substr(std::string(kBuiltinLutPrefix).size()), out, error);
+}
+
+void linear_from_code(const LinearDecode& d, const float code[3], float out[3]) {
+    float cam[3];
+    for (int c = 0; c < 3; c++) {
+        const float u = std::clamp(code[c], 0.0f, 1.0f) * (kLinearSteps - 1);
+        const int i = std::min((int)u, kLinearSteps - 2);
+        const float t = u - (float)i;
+        cam[c] = d.curve[(size_t)i] * (1 - t) + d.curve[(size_t)i + 1] * t;
+    }
+    for (int c = 0; c < 3; c++)
+        out[c] = d.to709[3 * c] * cam[0] + d.to709[3 * c + 1] * cam[1] + d.to709[3 * c + 2] * cam[2];
+}
+
+void apply_linear_rgb48be(const LinearDecode& d, const uint8_t* rgb48, uint16_t* out,
+                          size_t pixels, int threads) {
+    // Each sample is one of the curve's steps exactly, so no interpolation.
+    auto run = [&](size_t first, size_t last) {
+        for (size_t p = first; p < last; p++) {
+            float cam[3];
+            for (int c = 0; c < 3; c++) {
+                const uint8_t* s = rgb48 + (p * 3 + c) * 2;
+                cam[c] = d.curve[(size_t)s[0] << 8 | s[1]];
+            }
+            for (int c = 0; c < 3; c++) {
+                const float v = d.to709[3 * c] * cam[0] + d.to709[3 * c + 1] * cam[1] +
+                                d.to709[3 * c + 2] * cam[2];
+                out[p * 3 + c] = (uint16_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 65535.0f);
+            }
+        }
+    };
+    spirula::parallel_for((int64_t)pixels,
+                          [&](int64_t first, int64_t last) { run((size_t)first, (size_t)last); },
+                          threads > 0 ? (unsigned)threads : spirula::hardware_threads(), 4096);
 }
 
 bool bake_builtin_lut(const std::string& id, CubeLut& out, std::string& error) {

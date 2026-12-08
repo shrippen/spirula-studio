@@ -3,6 +3,7 @@
 
 #include "app/FrameDecode.h"
 #include "app/CubeLut.h"
+#include "app/LogLuts.h"
 
 #include "app/FrameSharpness.h"
 #include "app/gui/Subprocess.h"
@@ -301,6 +302,8 @@ bool decode_lockstep_ffmpeg(const FrameExtractJob& o, const FrameExtractSinks& s
         lut = cube_lut_cached(o.lut, error);
         if (!lut) return false;
     }
+    LinearDecode linear_decode;
+    if (o.linear && !bake_lut_linear(o.lut, linear_decode, error)) return false;
     const FrameSpan span = clip_frames(o, span_fps(facts));
     SelectClock clock{o.keep, o.skip, plan, 0};
     clock.span = span;
@@ -485,8 +488,17 @@ bool decode_lockstep_ffmpeg(const FrameExtractJob& o, const FrameExtractSinks& s
         if (lut)
             for (size_t k = 0; k < n; k++)
                 if (k != 0 || !graded_first) grade(k);
+        LinearPictures linear;
+        if (o.linear) {
+            linear.resize(n);
+            for (size_t k = 0; k < n; k++) {
+                linear[k].resize((size_t)wide_best[k].width * wide_best[k].height * 3);
+                apply_linear_rgb48be(linear_decode, wide_best[k].data.data(), linear[k].data(),
+                                     (size_t)wide_best[k].width * wide_best[k].height);
+            }
+        }
         std::string err;
-        if (!on_frame(best, best_index, err)) {
+        if (!on_frame(best, linear, best_index, err)) {
             log_line(sinks, "frame " + std::to_string(best_index) + ": " + err);
         } else {
             ++written;

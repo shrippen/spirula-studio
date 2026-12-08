@@ -7,9 +7,10 @@
 
 namespace app {
 
-bool save_depth_png16(const std::string& path, const uint16_t* data, int width,
-                      int height) {
-    const std::vector<uint8_t> bytes = png::encode(data, width, height, 1, 16);
+namespace {
+bool save_png16(const std::string& path, const uint16_t* data, int width, int height,
+                int channels) {
+    const std::vector<uint8_t> bytes = png::encode(data, width, height, channels, 16);
     if (bytes.empty()) return false;
     std::FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
@@ -17,6 +18,15 @@ bool save_depth_png16(const std::string& path, const uint16_t* data, int width,
     if (std::fclose(f) != 0) ok = false;
     if (!ok) std::remove(path.c_str());
     return ok;
+}
+}  // namespace
+
+bool save_depth_png16(const std::string& path, const uint16_t* data, int width, int height) {
+    return save_png16(path, data, width, height, 1);
+}
+
+bool save_rgb_png16(const std::string& path, const uint16_t* data, int width, int height) {
+    return save_png16(path, data, width, height, 3);
 }
 
 }  // namespace app

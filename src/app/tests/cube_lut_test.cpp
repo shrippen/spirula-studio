@@ -242,6 +242,67 @@ int main() {
                std::string(b.id) + ": matches tools/fit_log_luts.py, worst " + std::to_string(worst));
     }
 
+    // Scene linear: the curve and gamut alone. Expected values from an independent
+    // implementation, OpenColorIO with the curve as a 1D LUT (Klecks, drivers/ocio.py):
+    // for D-Log M the measured curve, input as the full-range code ffmpeg hands over.
+    struct LinearCheck {
+        const char* id;
+        double code[3], linear[3];
+    };
+    const LinearCheck linear_checks[] = {
+        {"dji-dlog-m", {0.216894977, 0.216894977, 0.216894977}, {0.179975, 0.1799768, 0.179975}},
+        {"dji-dlog-m", {0.383561644, 0.269406393, 0.155251142}, {0.6419019, 0.2799523, 0.057323}},
+        {"dji-dlog-m", {0.098173516, 0.611872146, 0.726027397}, {-0.3185195, 1.580158, 3.028337}},
+        {"dji-dlog-m", {0.063926941, 0.063926941, 0.063926941}, {0.02601155, 0.02601181, 0.02601155}},
+        {"dji-dlog-m", {0.954337900, 0.954337900, 0.954337900}, {9.451041, 9.451136, 9.45104}},
+        {"dji-dlog-m", {0.269406393, 0.497716895, 0.223744292}, {0.2104709, 1.071452, 0.04788171}},
+        {"nikon-nlog", {470 / 1023.0, 470 / 1023.0, 470 / 1023.0}, {0.3703401, 0.3703402, 0.3703402}},
+        {"nikon-nlog", {300 / 1023.0, 520 / 1023.0, 600 / 1023.0}, {-0.2171068, 0.5668735, 0.9319984}},
+        {"nikon-nlog", {700 / 1023.0, 400 / 1023.0, 350 / 1023.0}, {2.706047, 0.04054964, 0.1124359}},
+    };
+    err.clear();
+    for (const LinearCheck& c : linear_checks) {
+        app::LinearDecode d;
+        float out[3] = {0, 0, 0};
+        const float code[3] = {(float)c.code[0], (float)c.code[1], (float)c.code[2]};
+        const bool baked = app::bake_builtin_linear(c.id, d, err);
+        if (baked) app::linear_from_code(d, code, out);
+        double worst = 0;
+        for (int k = 0; k < 3; k++)
+            worst = std::max(worst, std::fabs(out[k] - c.linear[k]) / std::max(0.05, std::fabs(c.linear[k])));
+        expect(baked && worst < 2e-3,
+               std::string(c.id) + ": scene linear as OpenColorIO, worst " + std::to_string(worst) + " " + err);
+    }
+    {
+        // A video frame's 16-bit samples, big-endian, to clip(linear, 0, 1) as 16 bit.
+        app::LinearDecode d;
+        const bool baked = app::bake_builtin_linear("dji-dlog-m", d, err);
+        auto sample = [](double x) { return (uint16_t)std::lround(x * 65535); };
+        const uint16_t px[3][3] = {{sample(0.216894977), sample(0.216894977), sample(0.216894977)},
+                                   {sample(0.954337900), sample(0.954337900), sample(0.954337900)},
+                                   {sample(0.098173516), sample(0.611872146), sample(0.726027397)}};
+        uint8_t be[27];
+        for (int i = 0; i < 9; i++) {
+            be[i * 2] = (uint8_t)(px[i / 3][i % 3] >> 8);
+            be[i * 2 + 1] = (uint8_t)(px[i / 3][i % 3] & 0xff);
+        }
+        uint16_t out[9] = {};
+        if (baked) app::apply_linear_rgb48be(d, be, out, 3);
+        const uint16_t grey = (uint16_t)std::lround(0.179976 * 65535);
+        expect(baked && std::abs(out[0] - grey) <= 8 && out[1] == out[0] && out[3] == 65535 &&
+                   out[6] == 0 && out[7] == 65535 && out[8] == 65535,
+               "16-bit samples: grey " + std::to_string(out[0]) + " (want " + std::to_string(grey) +
+                   "), white clips at 1, below black clips at 0");
+    }
+    // D-Log M's other generations have no measured curve: none is guessed for them.
+    {
+        app::LinearDecode d;
+        err.clear();
+        expect(!app::bake_builtin_linear("dji-dlog-m-2025", d, err) && !err.empty(),
+               "a D-Log M with no measured curve refuses");
+        err.clear();
+    }
+
     std::printf("%s: %d failure(s)\n", SS_FILE, g_failures);
     return g_failures ? 1 : 0;
 }

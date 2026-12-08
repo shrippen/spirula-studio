@@ -173,3 +173,30 @@ sits in a makernote under `udta/MVTG` that nothing here parses yet. Canon,
 Nikon, GP-Log2 and the Osmo Action 6 are picked by hand. The DJI paths come
 from `telemetry-parser`'s protos and Action 5 Pro clips; the Avata 360 one is
 confirmed only for Default (an empty ColorMode).
+
+## Scene linear
+
+`spirula sam extract --lut <built-in> --linear` writes each frame as
+scene-linear Rec.709, a 16-bit PNG clipped at 1, for a run trained in linear
+light (`--image-color-is-linear 1`). It is the built-in's first half alone --
+the curve and the gamut, no look -- evaluated per 16-bit sample, so no
+lattice stands between the code value and the light. The 8-bit picture the
+masker, the sharpness pick and the preview see is still the graded one. Only
+the ffmpeg decoder writes it, one picture per track: no 360 views, no packed
+lenses.
+
+The D-Log M looks sit on D-Log and D-Gamut, which D-Log M is not: as a
+linear decode D-Log spans 12 stops from code 150 to 700 where an Osmo 360
+spans 6. `dji-dlog-m` therefore decodes linear through a curve and matrix
+**measured on one Osmo 360** by a user (Klecks, LF-99): an exposure series of a
+colour chart under 5600 K, 1/25 to 1/8000 s, read back within 0.023 stops
+(median) at exposures held out of the fit, and three other series with other
+light and the other lens within 0.08 stops between codes 200 and 900. The
+matrix is fitted to the chart with grey kept grey and misses it by 5.4 dE76
+(median). It is self-measured, not DJI's, and a better measurement is welcome.
+Linear 1 is luminance 1 at 1/400 s; set the brightness downstream. The other
+D-Log M generations (`dji-dlog-m-2025`, `dji-dlog-m-action6`) have no measured
+curve and refuse `--linear`.
+
+`cube_lut_test` checks the decode against OpenColorIO with the same curve as a
+1D LUT, for D-Log M and N-Log.

@@ -39,6 +39,10 @@ struct FrameLook {
     // A .cube colour LUT (app/CubeLut.h) mapped over every decoded picture
     // before anything else touches it; empty = the colours as decoded.
     std::string lut;
+    // Write scene-linear Rec.709 instead, 16-bit PNG clipped at 1: the LUT's log
+    // curve and gamut without its look (app/LogLuts.h). Needs a built-in LUT;
+    // what analysis and masking see stays the graded picture.
+    bool linear = false;
     bool pano() const { return eac.valid() && !views.empty(); }
 };
 

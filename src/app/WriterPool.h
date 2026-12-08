@@ -40,6 +40,8 @@ struct WriteJob {
     sam::Mask             mask;
     std::vector<uint16_t> depth;    // 16-bit grayscale, `depth_w` x `depth_h`
     int                   depth_w = 0, depth_h = 0;
+    std::vector<uint16_t> rgb16;    // 16-bit RGB written instead of `image`, `rgb16_w` x `rgb16_h`
+    int                   rgb16_w = 0, rgb16_h = 0;
     std::string           path;
     int                   quality = 95;
     std::vector<uint8_t>  exif;     // APP1 payload for a JPEG image; empty writes none
@@ -133,6 +135,8 @@ private:
                 auto encode = [&](const std::string& path) {
                     if (!job.depth.empty())
                         return save_depth_png16(path, job.depth.data(), job.depth_w, job.depth_h);
+                    if (!job.rgb16.empty())
+                        return save_rgb_png16(path, job.rgb16.data(), job.rgb16_w, job.rgb16_h);
                     if (job.geometry_key.empty() && !job.image.empty() && !job.exif.empty() &&
                         job.quality >= 0 && job.quality <= 100)
                         return save_jpeg_with_exif(job, path);
