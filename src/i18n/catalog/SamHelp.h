@@ -990,9 +990,20 @@ SS_MSG(xh_no_autorotate,
     RU("не поворачивать кадры на угол, который требует съёмка"),
     TR("kareleri çekimin istediği açıyla döndürme"));
 
-SS_MSG_EN(xh_linear,
-    "write scene-linear Rec.709 frames, 16-bit PNG clipped at 1: the built-in --lut's "
-    "log curve and gamut without its look; masks and previews still see the graded picture");
+SS_MSG(xh_linear,
+    EN("write scene-linear Rec.709 frames as 16-bit PNG clipped at 1, through the built-in --lut's log curve and gamut without its look"),
+    JA("内蔵 --lut のログカーブと色域（ルックなし）で、シーンリニア Rec.709 のフレームを 1 で切った 16 ビット PNG に書き出す"),
+    ZH_HANS("按内置 --lut 的对数曲线和色域（不含风格）写出场景线性 Rec.709 帧，16 位 PNG，在 1 处截断"),
+    ZH_HANT("依內建 --lut 的對數曲線與色域（不含風格）寫出場景線性 Rec.709 影格，16 位元 PNG，在 1 處截斷"),
+    KO("내장 --lut의 로그 곡선과 색역(룩 제외)으로 장면 선형 Rec.709 프레임을 1에서 자른 16비트 PNG로 씀"),
+    DE("szenenlineare Rec.709-Frames als 16-Bit-PNG schreiben, bei 1 geklemmt: Log-Kurve und Gamut des --lut ohne Look"),
+    FR("écrire des images Rec.709 linéaires en PNG 16 bits écrêté à 1 : courbe log et gamut du --lut, sans look"),
+    ES("escribir fotogramas Rec.709 lineales en PNG de 16 bits recortado en 1: curva log y gama del --lut, sin look"),
+    PT("gravar quadros Rec.709 lineares em PNG de 16 bits cortado em 1: curva log e gama do --lut, sem look"),
+    IT("scrivere fotogrammi Rec.709 lineari in PNG a 16 bit tagliato a 1: curva log e gamut del --lut, senza look"),
+    NL("scène-lineaire Rec.709-beelden als 16-bit PNG schrijven, afgekapt op 1: logcurve en gamut van --lut, zonder look"),
+    RU("писать сцено-линейные кадры Rec.709 в 16-битный PNG с отсечкой на 1: лог-кривая и охват --lut без лука"),
+    TR("sahne doğrusal Rec.709 kareleri 1'de kırpılmış 16 bit PNG olarak yaz: --lut'un log eğrisi ve gamı, görünümsüz"));
 SS_MSG(xh_lut,
     EN("colour LUT applied to every frame: a .cube file, a built-in name ({0}), or "
        "`auto` for the one the clip's own metadata names"),
