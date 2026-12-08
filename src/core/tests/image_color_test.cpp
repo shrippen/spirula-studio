@@ -6,6 +6,7 @@
 #include "core/ColorSpace.h"
 #include "core/IccProfile.h"
 #include "core/ImageFile.h"
+#include "core/PngWrite.h"
 #include "core/TiffImage.h"
 
 #include <cmath>
@@ -304,6 +305,24 @@ void tiff_files(const std::filesystem::path& dir) {
     check(plain.empty(), "decode: no exposure leaves the unexposed copy empty");
 }
 
+// A PNG marked scene-linear Rec.709 (cICP) says so; an unmarked one says nothing.
+void png_files(const std::filesystem::path& dir) {
+    const uint16_t px[3] = {100, 2000, 65535};
+    auto write = [&](const char* name, png::Colour colour) {
+        const std::vector<uint8_t> bytes = png::encode(px, 1, 1, 3, 16, MZ_DEFAULT_LEVEL, colour);
+        const std::string path = (dir / name).string();
+        std::ofstream(path, std::ios::binary).write((const char*)bytes.data(), (std::streamsize)bytes.size());
+        return path;
+    };
+    imagefile::DeclaredColor d;
+    check(imagefile::declared_color_space(write("linear.png", png::Colour::LinearRec709), d) &&
+              d.is_linear && d.gamut.empty() && d.gamut_known && d.format == "PNG",
+          "png: cICP linear Rec.709 is declared linear Rec.709");
+    imagefile::DeclaredColor none;
+    check(!imagefile::declared_color_space(write("plain.png", png::Colour::Unmarked), none),
+          "png: an unmarked PNG declares nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -313,6 +332,7 @@ int main() {
         std::filesystem::temp_directory_path() / "spirula_image_color_test";
     std::filesystem::create_directories(dir);
     tiff_files(dir);
+    png_files(dir);
     std::filesystem::remove_all(dir);
     std::printf("\n%d failures\n", failures);
     return failures ? 1 : 0;

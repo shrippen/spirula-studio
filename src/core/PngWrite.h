@@ -40,10 +40,16 @@ inline uint8_t paeth(int a, int b, int c) {
 
 }  // namespace detail
 
+// What a file says of its colour: nothing, or scene-linear Rec.709 in the PNG
+// third edition's cICP chunk (ITU-T H.273: primaries 1, transfer 8, matrix 0,
+// full range), which ImageFile.h reads back.
+enum class Colour { Unmarked, LinearRec709 };
+
 // `data` is w*h*channels interleaved samples, uint8 or host-order uint16 as
 // `bits` says; `level` is deflate's effort, 1 to 9. Empty on failure.
 inline std::vector<uint8_t> encode(const void* data, int width, int height, int channels,
-                                   int bits, int level = MZ_DEFAULT_LEVEL) {
+                                   int bits, int level = MZ_DEFAULT_LEVEL,
+                                   Colour colour = Colour::Unmarked) {
     if (!data || width <= 0 || height <= 0 || channels < 1 || channels > 4 ||
         (bits != 8 && bits != 16))
         return {};
@@ -86,6 +92,10 @@ inline std::vector<uint8_t> encode(const void* data, int width, int height, int 
     detail::be32(ihdr, (uint32_t)height);
     ihdr.insert(ihdr.end(), {(uint8_t)bits, color_type[channels], 0, 0, 0});
     detail::chunk(out, "IHDR", ihdr.data(), ihdr.size());
+    if (colour == Colour::LinearRec709) {
+        static const uint8_t cicp[4] = {1, 8, 0, 1};
+        detail::chunk(out, "cICP", cicp, sizeof cicp);
+    }
     detail::chunk(out, "IDAT", z.data(), z.size());
     detail::chunk(out, "IEND", nullptr, 0);
     return out;

@@ -11,7 +11,7 @@ namespace app {
 
 // `data` is w*h host-order uint16 samples, row-major. False on any write or
 // compression failure, with nothing left behind.
-// Interleaved RGB, 16 bits a sample, as a PNG.
+// Interleaved scene-linear Rec.709 RGB, 16 bits a sample, as a PNG that says so.
 bool save_rgb_png16(const std::string& path, const uint16_t* data, int width, int height);
 
 bool save_depth_png16(const std::string& path, const uint16_t* data, int width,

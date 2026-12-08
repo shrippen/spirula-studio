@@ -9,8 +9,9 @@ namespace app {
 
 namespace {
 bool save_png16(const std::string& path, const uint16_t* data, int width, int height,
-                int channels) {
-    const std::vector<uint8_t> bytes = png::encode(data, width, height, channels, 16);
+                int channels, png::Colour colour) {
+    const std::vector<uint8_t> bytes =
+        png::encode(data, width, height, channels, 16, MZ_DEFAULT_LEVEL, colour);
     if (bytes.empty()) return false;
     std::FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
@@ -22,11 +23,11 @@ bool save_png16(const std::string& path, const uint16_t* data, int width, int he
 }  // namespace
 
 bool save_depth_png16(const std::string& path, const uint16_t* data, int width, int height) {
-    return save_png16(path, data, width, height, 1);
+    return save_png16(path, data, width, height, 1, png::Colour::Unmarked);
 }
 
 bool save_rgb_png16(const std::string& path, const uint16_t* data, int width, int height) {
-    return save_png16(path, data, width, height, 3);
+    return save_png16(path, data, width, height, 3, png::Colour::LinearRec709);
 }
 
 }  // namespace app

@@ -28,7 +28,7 @@ struct Options {
 };
 
 // What a file says about its own colour space: an EXR's header, a TIFF's ICC
-// profile. `format` names which, for messages.
+// profile, a PNG's cICP chunk. `format` names which, for messages.
 struct DeclaredColor {
     std::string format;
     std::string gamut;     // "" = Rec.709
@@ -43,7 +43,7 @@ bool handles(const std::string& path);
 std::string probe(const std::string& path, Info& info);
 
 // False when the file declares nothing -- a TIFF without a profile this reads,
-// or any format but these two.
+// a PNG without a cICP chunk this reads, or any other format.
 bool declared_color_space(const std::string& path, DeclaredColor& out);
 
 // Interleaved 8-bit sRGB with `opt.exposure` applied; an unset half of the
