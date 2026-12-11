@@ -11,6 +11,7 @@
 
 #include "app/Tools.h"
 #include "app/cli/ModelLicense.h"
+#include "core/RawImage.h"
 #include "i18n/catalog/Cli.h"
 #include "i18n/catalog/SamHelp.h"
 #include "app/FrameLook.h"
@@ -581,7 +582,7 @@ int cmd_track(const Options& o) {
         std::string ext = e.path().extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" ||
-            ext == ".exr" || ext == ".tif" || ext == ".tiff")
+            ext == ".exr" || ext == ".tif" || ext == ".tiff" || rawimage::is_raw_ext(ext))
             files.push_back(e.path().string());
     }
     std::sort(files.begin(), files.end());
