@@ -22,6 +22,11 @@ const BuiltinLut* find_builtin_lut(const std::string& id);
 // Its lattice; false with `error` set for an unknown id.
 bool bake_builtin_lut(const std::string& id, CubeLut& out, std::string& error);
 
+// H.273 matrix_coefficients the video of profile `spec` is coded in, where the
+// camera tags it wrongly (Z 8 N-Log reads bt709); -1: the tag stands (a .cube
+// file, or a built-in whose camera tags it right).
+int lut_ycbcr_matrix(const std::string& spec);
+
 // The built-in a clip's own metadata says it was recorded for, as a spec; ""
 // when it names none -- which includes every clip that was not shot in log.
 std::string detect_log_lut(const std::string& video);

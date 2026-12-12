@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace app {
 
@@ -163,6 +164,14 @@ void map(const LogLutParams& p, const double* slopes, const double code[3], floa
     for (int c = 0; c < 3; c++) out[c] = (float)std::clamp(v[c], 0.0, 1.0);
 }
 
+// Built-ins whose cameras tag the YCbCr matrix wrongly, and the one they use.
+struct LogCoding {
+    const char* id;
+    int matrix;
+};
+constexpr int kMatrixBt2020Ncl = 9;  // H.273
+constexpr LogCoding kLogCodings[] = {{"nikon-nlog", kMatrixBt2020Ncl}};
+
 const LogLutParams* find_params(const std::string& id) {
     for (const LogLutParams& p : kLogLuts)
         if (id == p.lut.id) return &p;
@@ -184,6 +193,14 @@ const BuiltinLut* find_builtin_lut(const std::string& id) {
     for (const BuiltinLut& b : builtin_luts())
         if (id == b.id) return &b;
     return nullptr;
+}
+
+int lut_ycbcr_matrix(const std::string& spec) {
+    if (!is_builtin_lut(spec)) return -1;
+    const std::string id = spec.substr(std::strlen(kBuiltinLutPrefix));
+    for (const LogCoding& c : kLogCodings)
+        if (id == c.id) return c.matrix;
+    return -1;
 }
 
 std::string detect_log_lut(const std::string& video) {
