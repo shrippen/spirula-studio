@@ -173,3 +173,13 @@ sits in a makernote under `udta/MVTG` that nothing here parses yet. Canon,
 Nikon, GP-Log2 and the Osmo Action 6 are picked by hand. The DJI paths come
 from `telemetry-parser`'s protos and Action 5 Pro clips; the Avata 360 one is
 confirmed only for Default (an empty ColorMode).
+
+## YCbCr matrix
+
+A decoder reads the YCbCr matrix from the container tag, and a camera can tag it
+wrongly: the Nikon Z 8 marks N-Log HEVC `bt709`. `lut_ycbcr_matrix` names the
+matrix a built-in's camera records in, and a frame decoded for that LUT uses it
+instead of the tag (the GPU conversion's `ConvertOpts`, ffmpeg's
+`scale=in_color_matrix`). Only `nikon-nlog` is listed (BT.2020 non-constant
+luminance); for the others and for a `.cube` file the tag stands. Range is not
+touched: it still comes from the stream.

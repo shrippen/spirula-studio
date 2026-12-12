@@ -16,6 +16,14 @@ namespace app {
 using gui::command_exists;
 using gui::run_process;
 
+std::string ffmpeg_matrix_filter(int matrix) {
+    switch (matrix) {
+    case 1: return "scale=in_color_matrix=bt709";
+    case 9: return "scale=in_color_matrix=bt2020";
+    default: return "";
+    }
+}
+
 bool ffmpeg_probe_video(const std::string& ffmpeg_exe, const std::string& path,
                         VideoFacts& out, const std::atomic<bool>& cancel) {
     out = VideoFacts{};

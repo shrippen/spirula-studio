@@ -3,6 +3,7 @@
 
 #include "app/FrameDecode.h"
 #include "app/CubeLut.h"
+#include "app/LogLuts.h"
 
 #include "app/FrameSharpness.h"
 #include "app/gui/Subprocess.h"
@@ -324,7 +325,9 @@ bool decode_lockstep_ffmpeg(const FrameExtractJob& o, const FrameExtractSinks& s
     } else if (!runs.empty()) {
         select = "select='" + select_expr(runs, span.first) + "'";
     }
+    // The look's profile knows how its camera codes colour, whatever the tag says.
     const std::string look = join_filters({convert ? convert_filters(o) : "",
+                                           ffmpeg_matrix_filter(lut_ycbcr_matrix(o.lut)),
                                            lut ? "format=rgb48be" : "format=rgb24"});
     // Declared before the children, so they have stopped when it is removed.
     FilterScript script;

@@ -46,6 +46,11 @@ struct VideoFacts {
 bool ffmpeg_probe_video(const std::string& ffmpeg_exe, const std::string& path,
                         VideoFacts& out, const std::atomic<bool>& cancel);
 
+// The filter that makes ffmpeg read a stream's YCbCr as H.273 matrix `matrix`
+// whatever its tag says; "" for -1 (the tag stands) and for a matrix it has no
+// name for.
+std::string ffmpeg_matrix_filter(int matrix);
+
 enum class FfmpegFrameFormat { Gray8, Rgb8, Rgb48Be };
 
 // One ffmpeg decoding to a pipe as PPM (RGB) or PGM (grey) pictures. Each

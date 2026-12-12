@@ -3,6 +3,7 @@
 
 #include "app/FrameDecode.h"
 #include "app/CubeLut.h"
+#include "app/LogLuts.h"
 
 #include "nn/core/Log.h"
 #include "nn/Device.h"
@@ -144,6 +145,7 @@ bool convert_lut(const std::string& spec, video::ConvertOpts& conv,
     conv.lut = held->rgb.data();
     conv.lut_size = held->size;
     conv.lut_serial = held->serial;
+    conv.matrix_coefficients = lut_ycbcr_matrix(spec);
     for (int c = 0; c < 3; c++) {
         conv.lut_min[c] = held->domain_min[c];
         conv.lut_max[c] = held->domain_max[c];

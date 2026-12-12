@@ -704,6 +704,16 @@ add_executable(ffmpeg_probe_test
     ${SS_SRC}/app/FfmpegVideo.cpp)
 ss_configure_app(ffmpeg_probe_test)
 
+# A log profile's YCbCr matrix over a mis-tagged clip, through a real ffmpeg.
+add_executable(log_matrix_test
+    ${SS_SRC}/app/tests/log_matrix_test.cpp
+    ${SS_SRC}/app/FfmpegVideo.cpp
+    ${SS_SRC}/app/CubeLut.cpp
+    ${SS_SRC}/app/LogLuts.cpp)
+ss_configure_app(log_matrix_test)
+add_test(NAME log_matrix_test COMMAND log_matrix_test)
+set_tests_properties(log_matrix_test PROPERTIES LABELS "cpu;headless" TIMEOUT 30)
+
 # The GUI files with no GUI in them: the plan that decides which steps of a
 # dataset run are kept or redone, and the preset serializers. Named rather
 # than globbed -- each such test names its own sources.
